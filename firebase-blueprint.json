@@ -1,0 +1,57 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Un article en vente dans la boutique",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "category": { "type": "string", "enum": ["vetements", "accessoires"] },
+        "image": { "type": "string", "maxLength": 500 },
+        "sizes": { "type": "array" },
+        "colors": { "type": "array" },
+        "rating": { "type": "number" },
+        "inStock": { "type": "boolean" },
+        "featured": { "type": "boolean" }
+      },
+      "required": ["id", "name", "description", "price", "category", "image", "rating", "inStock"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Une commande enregistrée par un client",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "deliveryMethod": { "type": "string", "enum": ["guichet", "livraison"] },
+        "deliveryAddress": { "type": "string", "maxLength": 500 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["en_attente", "prepare", "en_livraison", "recupere", "annule"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "paymentMethod": { "type": "string", "enum": ["especes", "mobile_money", "carte"] },
+        "paymentStatus": { "type": "string", "enum": ["paye", "en_attente"] },
+        "userId": { "type": "string" }
+      },
+      "required": ["id", "customerName", "customerPhone", "deliveryMethod", "items", "subtotal", "discount", "deliveryFee", "total", "status", "createdAt", "paymentMethod", "paymentStatus"]
+    }
+  },
+  "firestore": {
+    "products/{productId}": {
+      "schema": "Product",
+      "description": "Collection des produits de la boutique"
+    },
+    "orders/{orderId}": {
+      "schema": "Order",
+      "description": "Collection des commandes clients"
+    }
+  }
+}

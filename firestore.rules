@@ -1,0 +1,98 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Catch-all default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && request.auth.token.email == "kanyenyekalembujordan1@gmail.com";
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Products Rules
+    match /products/{productId} {
+      allow read: if true; // Products are viewable by anyone
+      
+      allow create: if (isAdmin() || isInitialProduct(productId)) && isValidId(productId) && isValidProduct(incoming());
+      allow update: if isAdmin() && isValidProduct(incoming());
+      allow delete: if isAdmin();
+    }
+
+    function isInitialProduct(id) {
+      return id == 'p1' || id == 'p2' || id == 'p3' || id == 'p4' || id == 'p5' || id == 'p6' || id == 'p7' || id == 'p8';
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['id', 'name', 'description', 'price', 'category', 'image', 'rating', 'inStock'])
+        && data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() <= 100
+        && data.description is string && data.description.size() <= 1000
+        && data.price is number && data.price >= 0
+        && data.category is string && (data.category == "vetements" || data.category == "accessoires")
+        && data.image is string && data.image.size() <= 500
+        && data.rating is number
+        && data.inStock is bool;
+    }
+
+    // Orders Rules
+    match /orders/{orderId} {
+      // Anyone can fetch a single order by ID for the real-time tracking page (or scanning a QR code)
+      allow get: if true;
+      // Listing orders is restricted to admins, or authenticated users fetching their own orders
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(orderId) && isValidOrder(incoming()) && (
+        !incoming().keys().contains('userId') || incoming().userId == request.auth.uid
+      );
+
+      // Only admins can update the status/paymentStatus of an order, or users can cancel their pending orders.
+      allow update: if isAdmin() || (
+        isSignedIn() && existing().userId == request.auth.uid && (
+          incoming().status == 'annule' && existing().status == 'en_attente' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'customerName', 'customerPhone', 'deliveryMethod', 'items', 'subtotal', 'discount', 'deliveryFee', 'total', 'status', 'createdAt', 'paymentMethod', 'paymentStatus'])
+        && data.id is string && data.id.size() <= 128
+        && data.customerName is string && data.customerName.size() <= 100
+        && data.customerPhone is string && data.customerPhone.size() <= 30
+        && data.deliveryMethod is string && (data.deliveryMethod == "guichet" || data.deliveryMethod == "livraison")
+        && data.subtotal is number && data.subtotal >= 0
+        && data.discount is number && data.discount >= 0
+        && data.deliveryFee is number && data.deliveryFee >= 0
+        && data.total is number && data.total >= 0
+        && data.status is string && (data.status == "en_attente" || data.status == "prepare" || data.status == "en_livraison" || data.status == "recupere" || data.status == "annule")
+        && data.createdAt is string
+        && data.paymentMethod is string && (data.paymentMethod == "especes" || data.paymentMethod == "mobile_money" || data.paymentMethod == "carte")
+        && data.paymentStatus is string && (data.paymentStatus == "paye" || data.paymentStatus == "en_attente");
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Maison La Grâce",
+  "description": "Boutique en ligne élégante de vêtements et d'accessoires de mode, avec panier d'achat, suivi de commande, facture détaillée et génération de codes QR pour le retrait au guichet ou la livraison.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
