@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CartItem } from '../types';
+import { CartItem, PaymentSettings } from '../types';
 import { User, Phone, MapPin, ChevronLeft, ShoppingBag, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -13,6 +13,7 @@ interface CheckoutFormProps {
     deliveryAddress?: string;
     paymentMethod: 'especes' | 'mobile_money' | 'carte';
   }) => void;
+  paymentSettings?: PaymentSettings;
 }
 
 export default function CheckoutForm({
@@ -20,6 +21,7 @@ export default function CheckoutForm({
   deliveryMethod,
   onBackToShop,
   onPlaceOrder,
+  paymentSettings,
 }: CheckoutFormProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -236,6 +238,49 @@ export default function CheckoutForm({
                     Instantané
                   </span>
                 </label>
+
+                {paymentMethod === 'mobile_money' && (
+                  <div className="mt-2 ml-2 p-4 bg-brand-cream/30 border border-brand-sand rounded-xl space-y-3 text-xs animate-fade-in" id="mobile-money-details-box">
+                    <p className="font-semibold text-[11px] text-brand-slate uppercase tracking-wider">
+                      Numéros de paiement mobile du gérant :
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                      {paymentSettings?.airtelMoney && (
+                        <div className="flex justify-between items-center bg-white/70 px-2.5 py-1.5 rounded-lg border border-brand-sand/30">
+                          <span className="text-brand-sage font-medium">Airtel Money :</span>
+                          <span className="font-mono font-bold text-brand-slate">{paymentSettings.airtelMoney}</span>
+                        </div>
+                      )}
+                      {paymentSettings?.orangeMoney && (
+                        <div className="flex justify-between items-center bg-white/70 px-2.5 py-1.5 rounded-lg border border-brand-sand/30">
+                          <span className="text-brand-sage font-medium">Orange Money :</span>
+                          <span className="font-mono font-bold text-brand-slate">{paymentSettings.orangeMoney}</span>
+                        </div>
+                      )}
+                      {paymentSettings?.mpesa && (
+                        <div className="flex justify-between items-center bg-white/70 px-2.5 py-1.5 rounded-lg border border-brand-sand/30">
+                          <span className="text-brand-sage font-medium">M-Pesa :</span>
+                          <span className="font-mono font-bold text-brand-slate">{paymentSettings.mpesa}</span>
+                        </div>
+                      )}
+                      {paymentSettings?.wave && (
+                        <div className="flex justify-between items-center bg-white/70 px-2.5 py-1.5 rounded-lg border border-brand-sand/30">
+                          <span className="text-brand-sage font-medium">Wave :</span>
+                          <span className="font-mono font-bold text-brand-slate">{paymentSettings.wave}</span>
+                        </div>
+                      )}
+                      {paymentSettings?.mtnPay && (
+                        <div className="flex justify-between items-center bg-white/70 px-2.5 py-1.5 rounded-lg border border-brand-sand/30">
+                          <span className="text-brand-sage font-medium">MTN Pay :</span>
+                          <span className="font-mono font-bold text-brand-slate">{paymentSettings.mtnPay}</span>
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-brand-sage italic leading-normal">
+                      * Veuillez effectuer le transfert vers l'un des comptes du gérant ci-dessus avant de valider. Le gérant confirmera votre paiement lors de la livraison ou du retrait de votre commande.
+                    </p>
+                  </div>
+                )}
 
                 <label
                   id="pay-carte-label"

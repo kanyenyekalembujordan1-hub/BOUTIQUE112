@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Product, CartItem, Order, OrderStatus, Category } from './types';
+import { Product, CartItem, Order, OrderStatus, Category, PaymentSettings } from './types';
 import { INITIAL_PRODUCTS } from './data';
 import Navbar from './components/Navbar';
 import ProductCard from './components/ProductCard';
@@ -38,6 +38,15 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [userOrders, setUserOrders] = useState<Order[]>([]);
   const [dbLoading, setDbLoading] = useState(true);
+
+  // Suivi local des commandes invités
+  const [guestOrderIds, setGuestOrderIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('mlg_guest_order_ids') || '[]');
+    } catch {
+      return [];
+    }
+  });
   
   // Commande sélectionnée par défaut lors d'une redirection vers l'espace guichet
   const [preSelectedOrderId, setPreSelectedOrderId] = useState<string | undefined>(undefined);
@@ -51,6 +60,34 @@ export default function App() {
   // État pour la recherche rapide en page d'accueil
   const [trackingIdInput, setTrackingIdInput] = useState('');
   const [trackingError, setTrackingError] = useState('');
+
+  // Paramètres de paiement mobile money (Airtel, Orange, etc.)
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>({
+    airtelMoney: '0998283123',
+    orangeMoney: '0820000000',
+    mpesa: '0810000000',
+    wave: '0700000000',
+    mtnPay: '0600000000',
+  });
+
+  // Écouteur des paramètres de paiement mobile money
+  useEffect(() => {
+    const settingsRef = doc(db, 'settings', 'payment_numbers');
+    const unsubscribe = onSnapshot(settingsRef, (snapshot) => {
+      if (snapshot.exists()) {
+        setPaymentSettings(snapshot.data() as PaymentSettings);
+      } else {
+        setDoc(settingsRef, {
+          airtelMoney: '0998283123',
+          orangeMoney: '0820000000',
+          mpesa: '0810000000',
+          wave: '0700000000',
+          mtnPay: '0600000000'
+        }).catch(err => console.error("Erreur d'initialisation des settings de paiement :", err));
+      }
+    });
+    return () => unsubscribe();
+  }, []);
 
   // 1. Écouteur d'authentification Firebase
   useEffect(() => {
@@ -125,7 +162,6 @@ export default function App() {
       }
     } else {
       // GUEST / NON CONNECTÉ : Écoute en direct les commandes créées localement durant cette session
-      const guestOrderIds = JSON.parse(localStorage.getItem('mlg_guest_order_ids') || '[]');
       const activeListeners: (() => void)[] = [];
       const guestOrderList: Order[] = [];
 
@@ -156,7 +192,7 @@ export default function App() {
     }
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, guestOrderIds]);
 
   // Charger le panier depuis localStorage au démarrage
   useEffect(() => {
@@ -273,9 +309,9 @@ export default function App() {
 
       // Si client invité, enregistrer l'ID localement pour le suivi en direct
       if (!user) {
-        const guestOrderIds = JSON.parse(localStorage.getItem('mlg_guest_order_ids') || '[]');
-        guestOrderIds.push(orderId);
-        localStorage.setItem('mlg_guest_order_ids', JSON.stringify(guestOrderIds));
+        const updatedIds = [...guestOrderIds, orderId];
+        localStorage.setItem('mlg_guest_order_ids', JSON.stringify(updatedIds));
+        setGuestOrderIds(updatedIds);
       }
 
       // Vider le panier
@@ -360,6 +396,15 @@ export default function App() {
       await deleteDoc(doc(db, 'products', productId));
     } catch (err) {
       console.error("Erreur suppression de produit :", err);
+    }
+  };
+
+  const handleUpdatePaymentSettings = async (updatedSettings: PaymentSettings) => {
+    if (!isAdmin) return;
+    try {
+      await setDoc(doc(db, 'settings', 'payment_numbers'), cleanUndefined(updatedSettings));
+    } catch (err) {
+      console.error("Erreur de mise à jour des paramètres de paiement :", err);
     }
   };
 
@@ -615,6 +660,7 @@ export default function App() {
             deliveryMethod={deliveryMethod}
             onBackToShop={() => setCurrentView('shop')}
             onPlaceOrder={handlePlaceOrder}
+            paymentSettings={paymentSettings}
           />
         )}
 
@@ -643,6 +689,8 @@ export default function App() {
                 onAddProduct={handleAddProduct}
                 onUpdateProduct={handleUpdateProduct}
                 onDeleteProduct={handleDeleteProduct}
+                paymentSettings={paymentSettings}
+                onUpdatePaymentSettings={handleUpdatePaymentSettings}
               />
             ) : (
               <div className="max-w-md mx-auto py-16 px-6 text-center space-y-6 animate-fade-in">

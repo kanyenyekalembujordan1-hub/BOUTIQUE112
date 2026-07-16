@@ -41,3 +41,12 @@ export interface Order {
   paymentStatus: 'paye' | 'en_attente';
   userId?: string;
 }
+
+export interface PaymentSettings {
+  airtelMoney: string;
+  orangeMoney: string;
+  mpesa: string;
+  wave: string;
+  mtnPay: string;
+}
+

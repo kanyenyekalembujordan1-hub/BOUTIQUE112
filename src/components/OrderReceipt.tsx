@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { Order } from '../types';
 import { QRCodeSVG } from 'qrcode.react';
-import { CheckCircle2, MapPin, Phone, User, Calendar, Printer, ExternalLink, RefreshCw, ShoppingBag } from 'lucide-react';
+import { CheckCircle2, MapPin, Phone, User, Calendar, Printer, ExternalLink, RefreshCw, ShoppingBag, FileDown } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface OrderReceiptProps {
@@ -12,9 +13,17 @@ interface OrderReceiptProps {
 export default function OrderReceipt({ order, onNewOrder, onGoToStaffPortal }: OrderReceiptProps) {
   // Calcul du nombre total d'articles
   const totalItemsCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const [showPdfTip, setShowPdfTip] = useState(false);
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadPDF = () => {
+    setShowPdfTip(true);
+    setTimeout(() => {
+      window.print();
+    }, 400);
   };
 
   return (
@@ -224,24 +233,49 @@ export default function OrderReceipt({ order, onNewOrder, onGoToStaffPortal }: O
           </div>
 
           {/* Boutons d'Action Clients */}
-          <div className="flex gap-2.5">
-            <button
-              id="print-receipt-btn"
-              onClick={handlePrint}
-              className="flex-1 border border-stone-300 hover:bg-stone-50 text-stone-700 rounded-xl py-3 text-xs font-semibold tracking-wide flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Imprimer</span>
-            </button>
+          <div className="space-y-3">
+            {showPdfTip && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-amber-55/80 border border-amber-200 p-3 rounded-xl text-xs text-amber-955 leading-normal flex items-start gap-2 shadow-xs"
+              >
+                <span className="text-sm mt-0.5">💡</span>
+                <div>
+                  <strong className="font-semibold block text-amber-900">Astuce de téléchargement :</strong>
+                  Dans l'écran d'impression qui vient de s'ouvrir, sélectionnez <span className="font-bold">"Enregistrer au format PDF"</span> comme Destination pour sauvegarder la facture sur votre appareil.
+                </div>
+              </motion.div>
+            )}
 
-            <button
-              id="new-order-btn"
-              onClick={onNewOrder}
-              className="flex-1 bg-stone-900 hover:bg-stone-800 text-white rounded-xl py-3 text-xs font-semibold tracking-wide flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5 animate-spin-hover" />
-              <span>Nouvel achat</span>
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                id="download-pdf-btn"
+                onClick={handleDownloadPDF}
+                className="flex-1 bg-amber-800 hover:bg-amber-900 text-white rounded-xl py-3 text-xs font-semibold tracking-wide flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>Télécharger en PDF</span>
+              </button>
+
+              <button
+                id="print-receipt-btn"
+                onClick={handlePrint}
+                className="flex-1 border border-stone-300 hover:bg-stone-50 text-stone-700 rounded-xl py-3 text-xs font-semibold tracking-wide flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Imprimer</span>
+              </button>
+
+              <button
+                id="new-order-btn"
+                onClick={onNewOrder}
+                className="flex-1 bg-stone-900 hover:bg-stone-800 text-white rounded-xl py-3 text-xs font-semibold tracking-wide flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 animate-spin-hover" />
+                <span>Nouvel achat</span>
+              </button>
+            </div>
           </div>
 
         </div>

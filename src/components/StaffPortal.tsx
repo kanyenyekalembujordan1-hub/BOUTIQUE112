@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Order, OrderStatus, Product, Category } from '../types';
+import { Order, OrderStatus, Product, Category, PaymentSettings } from '../types';
 import { Search, QrCode, Check, Store, Truck, Clock, Trash2, ShieldCheck, Phone, ClipboardList, Package, PlusCircle, Edit2, X, Tag, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Html5Qrcode } from 'html5-qrcode';
 
 interface StaffPortalProps {
   orders: Order[];
@@ -12,6 +13,8 @@ interface StaffPortalProps {
   onAddProduct: (product: Omit<Product, 'id'>) => Promise<void>;
   onUpdateProduct: (productId: string, updatedFields: Partial<Product>) => Promise<void>;
   onDeleteProduct: (productId: string) => Promise<void>;
+  paymentSettings?: PaymentSettings;
+  onUpdatePaymentSettings: (updatedSettings: PaymentSettings) => Promise<void>;
 }
 
 export default function StaffPortal({
@@ -23,14 +26,37 @@ export default function StaffPortal({
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
+  paymentSettings,
+  onUpdatePaymentSettings,
 }: StaffPortalProps) {
-  const [activeTab, setActiveTab] = useState<'orders' | 'inventory'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'inventory' | 'settings'>('orders');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>('');
+  const selectedOrder = orders.find((o) => o.id === selectedOrderId) || null;
   const [activeFilter, setActiveFilter] = useState<'tous' | OrderStatus>('tous');
   const [scannerMode, setScannerMode] = useState(false);
   const [scanValue, setScanValue] = useState('');
   const [scanSuccess, setScanSuccess] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+
+  // Paramètres de paiement mobile local state
+  const [airtelVal, setAirtelVal] = useState('');
+  const [orangeVal, setOrangeVal] = useState('');
+  const [mpesaVal, setMpesaVal] = useState('');
+  const [waveVal, setWaveVal] = useState('');
+  const [mtnVal, setMtnVal] = useState('');
+  const [settingsSuccess, setSettingsSuccess] = useState(false);
+
+  // Charger les paramètres de paiement
+  useEffect(() => {
+    if (paymentSettings) {
+      setAirtelVal(paymentSettings.airtelMoney || '');
+      setOrangeVal(paymentSettings.orangeMoney || '');
+      setMpesaVal(paymentSettings.mpesa || '');
+      setWaveVal(paymentSettings.wave || '');
+      setMtnVal(paymentSettings.mtnPay || '');
+    }
+  }, [paymentSettings]);
 
   // Inventaire State
   const [inventorySearch, setInventorySearch] = useState('');
@@ -56,7 +82,7 @@ export default function StaffPortal({
     if (preSelectedOrderId) {
       const ord = orders.find((o) => o.id === preSelectedOrderId);
       if (ord) {
-        setSelectedOrder(ord);
+        setSelectedOrderId(preSelectedOrderId);
         setSearchQuery(preSelectedOrderId);
         setActiveTab('orders');
       }
@@ -86,6 +112,90 @@ export default function StaffPortal({
     return matchesSearch && matchesCat;
   });
 
+  // Webcam scanner useEffect
+  useEffect(() => {
+    if (!scannerMode) return;
+
+    let html5Qrcode: Html5Qrcode | null = null;
+    const elementId = "qr-reader-webcam";
+
+    const startCamera = async () => {
+      try {
+        setCameraError('');
+        html5Qrcode = new Html5Qrcode(elementId);
+        
+        await html5Qrcode.start(
+          { facingMode: "environment" },
+          {
+            fps: 10,
+            qrbox: (width, height) => {
+              const w = width > 0 ? width : 300;
+              const h = height > 0 ? height : 300;
+              const minDim = Math.min(w, h);
+              let size = Math.floor(minDim * 0.7);
+              if (size < 150) {
+                size = Math.min(150, minDim);
+              }
+              if (size < 50) {
+                size = 50;
+              }
+              return { width: size, height: size };
+            },
+          },
+          (decodedText) => {
+            setScanValue(decodedText);
+            setScanSuccess(true);
+            
+            try {
+              const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.connect(gain);
+              gain.connect(audioCtx.destination);
+              osc.frequency.value = 1000;
+              gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+              osc.start();
+              osc.stop(audioCtx.currentTime + 0.1);
+            } catch (e) {}
+
+            setTimeout(() => {
+              const found = orders.find((o) => o.id === decodedText);
+              if (found) {
+                setSelectedOrderId(decodedText);
+                setSearchQuery(decodedText);
+              } else {
+                alert(`Commande ${decodedText} introuvable.`);
+              }
+              setScannerMode(false);
+              setScanSuccess(false);
+            }, 1000);
+          },
+          (errorMessage) => {}
+        );
+      } catch (err: any) {
+        console.error("Erreur de démarrage de la caméra :", err);
+        setCameraError(err?.message || "Accès caméra refusé ou non supporté.");
+      }
+    };
+
+    const timer = setTimeout(() => {
+      startCamera();
+    }, 150);
+
+    return () => {
+      clearTimeout(timer);
+      if (html5Qrcode) {
+        if (html5Qrcode.isScanning) {
+          html5Qrcode.stop().then(() => {
+            html5Qrcode?.clear();
+          }).catch((err) => {
+            console.error("Erreur d'arrêt du scanner :", err);
+          });
+        }
+      }
+    };
+  }, [scannerMode, orders]);
+
   // Simuler le scan du QR code
   const handleSimulateScan = (orderId: string) => {
     setScannerMode(true);
@@ -99,7 +209,7 @@ export default function StaffPortal({
       setTimeout(() => {
         const found = orders.find((o) => o.id === orderId);
         if (found) {
-          setSelectedOrder(found);
+          setSelectedOrderId(orderId);
           setSearchQuery(orderId);
         }
         setScannerMode(false);
@@ -242,35 +352,130 @@ export default function StaffPortal({
             <Package className="w-4 h-4" />
             <span>Inventaire & Prix</span>
           </button>
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'settings'
+                ? 'bg-brand-green text-white shadow-xs'
+                : 'text-brand-slate hover:bg-brand-sand/65'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Paramètres Paiement</span>
+          </button>
         </div>
       </div>
 
-      {/* Mode scanner simulateur */}
+      {/* Mode scanner par caméra ou simulation */}
       {scannerMode && (
-        <div className="fixed inset-0 z-50 bg-brand-slate/85 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white text-brand-slate rounded-3xl p-8 max-w-sm w-full border border-brand-sand text-center relative shadow-xl">
-            <h3 className="font-serif text-xl font-bold mb-2">Simulateur de Lecteur QR</h3>
-            <p className="text-xs text-brand-sage mb-6">Positionnement de la caméra sur le code QR client...</p>
-            
-            {/* Boite de scan animée */}
-            <div className="relative w-48 h-48 mx-auto mb-6 border-2 border-brand-sand rounded-2xl flex items-center justify-center overflow-hidden bg-brand-cream">
-              <div className="absolute inset-0 border-2 border-brand-terracotta/55 m-4 rounded-xl animate-pulse" />
-              <div className="absolute top-0 inset-x-0 h-0.5 bg-brand-terracotta shadow-[0_0_8px_#b8624c] animate-[bounce_2s_infinite]" />
-              <QrCode className="w-20 h-20 text-brand-sage" />
+        <div className="fixed inset-0 z-50 bg-brand-slate/90 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" id="qr-scanner-modal-backdrop">
+          <div className="bg-white text-brand-slate rounded-3xl p-6 max-w-md w-full border border-brand-sand shadow-2xl relative">
+            <button
+              onClick={() => setScannerMode(false)}
+              className="absolute top-4 right-4 text-brand-sage hover:text-brand-slate transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="font-serif text-xl font-bold mb-1 text-center">Lecteur de Code QR de Retrait</h3>
+            <p className="text-xs text-brand-sage mb-4 text-center">
+              Scannez le code QR présenté par le client pour charger sa commande
+            </p>
+
+            {/* Zone caméra réelle */}
+            <div className="relative w-full aspect-square max-w-[280px] mx-auto mb-4 border border-brand-sand rounded-2xl overflow-hidden bg-brand-cream flex flex-col items-center justify-center">
+              {scanSuccess ? (
+                <div className="absolute inset-0 z-10 bg-emerald-50/95 flex flex-col items-center justify-center p-4 text-center animate-fade-in" id="scan-success-indicator">
+                  <Check className="w-16 h-16 bg-emerald-100 text-emerald-800 rounded-full p-2 mb-2 animate-bounce" />
+                  <span className="text-emerald-800 font-bold text-sm">Code QR Validé !</span>
+                  <span className="text-brand-slate text-xs font-mono mt-1 font-bold">{scanValue}</span>
+                </div>
+              ) : cameraError ? (
+                <div className="absolute inset-0 z-10 bg-amber-50/95 flex flex-col items-center justify-center p-4 text-center" id="scan-camera-error">
+                  <AlertCircle className="w-12 h-12 text-brand-terracotta mb-2" />
+                  <span className="text-brand-terracotta font-bold text-xs">Accès caméra non disponible</span>
+                  <p className="text-[10px] text-brand-sage mt-1 leading-normal max-w-[220px]">
+                    {cameraError}. Veuillez utiliser la simulation ci-dessous ou saisir l'identifiant.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="absolute inset-0 border-2 border-brand-green/45 m-4 rounded-xl animate-pulse z-10 pointer-events-none" />
+                  <div className="absolute top-0 inset-x-0 h-0.5 bg-brand-green shadow-[0_0_8px_#556b2f] animate-[bounce_2s_infinite] z-10" />
+                  <div id="qr-reader-webcam" className="w-full h-full object-cover" />
+                </>
+              )}
             </div>
 
-            {scanSuccess ? (
-              <motion.div
-                initial={{ scale: 0.8, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                className="text-emerald-700 font-semibold text-sm flex items-center justify-center gap-1.5"
-              >
-                <Check className="w-5 h-5 bg-emerald-100 text-emerald-800 rounded-full p-0.5" />
-                <span>Code QR lu : {scanValue}</span>
-              </motion.div>
-            ) : (
-              <p className="text-xs text-brand-terracotta animate-pulse font-medium">Recherche d'un code QR valide...</p>
-            )}
+            {/* Simulateur Fallback */}
+            <div className="border-t border-brand-sand pt-4 mt-2 space-y-2.5">
+              <span className="text-[10px] uppercase font-bold tracking-wider text-brand-sage block text-center">
+                Ou Simuler un Scan QR (Outil de test)
+              </span>
+              <div className="flex flex-col gap-2">
+                <select
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val) {
+                      setScanValue(val);
+                      setScanSuccess(true);
+                      setTimeout(() => {
+                        const found = orders.find((o) => o.id === val);
+                        if (found) {
+                          setSelectedOrderId(val);
+                          setSearchQuery(val);
+                        }
+                        setScannerMode(false);
+                        setScanSuccess(false);
+                      }, 800);
+                    }
+                  }}
+                  className="w-full px-3 py-2 border border-brand-sand bg-brand-cream/40 rounded-xl text-xs text-brand-slate font-semibold focus:outline-hidden"
+                  defaultValue=""
+                >
+                  <option value="" disabled>Sélectionner une commande en attente...</option>
+                  {orders.filter(o => o.status !== 'recupere' && o.status !== 'annule').map(order => (
+                    <option key={order.id} value={order.id}>
+                      {order.id} - {order.customerName} ({order.deliveryMethod === 'livraison' ? 'Livraison' : 'Guichet'})
+                    </option>
+                  ))}
+                  {orders.length === 0 && <option disabled>Aucune commande enregistrée</option>}
+                </select>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    id="manual-id-input"
+                    placeholder="Saisir ID manuellement..."
+                    className="flex-1 px-3 py-2 border border-brand-sand bg-brand-cream/40 rounded-xl text-xs font-mono text-brand-slate focus:outline-hidden"
+                  />
+                  <button
+                    onClick={() => {
+                      const input = document.getElementById('manual-id-input') as HTMLInputElement;
+                      const val = input?.value?.trim();
+                      if (val) {
+                        setScanValue(val);
+                        setScanSuccess(true);
+                        setTimeout(() => {
+                          const found = orders.find((o) => o.id === val);
+                          if (found) {
+                            setSelectedOrderId(val);
+                            setSearchQuery(val);
+                          } else {
+                            alert(`ID de commande ${val} non trouvé.`);
+                          }
+                          setScannerMode(false);
+                          setScanSuccess(false);
+                        }, 800);
+                      }
+                    }}
+                    className="px-4 bg-brand-slate hover:bg-brand-green text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
+                  >
+                    Valider
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -291,7 +496,7 @@ export default function StaffPortal({
                   onClick={() => {
                     if (confirm('Voulez-vous supprimer l\'historique des commandes terminées ou toutes ?')) {
                       onClearAllOrders();
-                      setSelectedOrder(null);
+                      setSelectedOrderId('');
                     }
                   }}
                   className="text-[9px] uppercase font-bold tracking-wider text-red-600 hover:underline flex items-center gap-1 cursor-pointer"
@@ -301,6 +506,21 @@ export default function StaffPortal({
                 </button>
               )}
             </div>
+
+            {/* Bouton de scan par caméra réelle */}
+            <button
+              onClick={() => {
+                setScannerMode(true);
+                setCameraError('');
+                setScanSuccess(false);
+                setScanValue('');
+              }}
+              className="mb-4 w-full bg-brand-slate hover:bg-brand-green text-white rounded-xl py-3 px-4 font-bold text-xs tracking-wider uppercase transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              id="start-camera-scan-btn"
+            >
+              <QrCode className="w-4.5 h-4.5 text-brand-gold animate-bounce" />
+              <span>Scanner un Code QR (Caméra)</span>
+            </button>
 
             {/* Recherche barre */}
             <div className="relative mb-4 flex-shrink-0">
@@ -351,9 +571,9 @@ export default function StaffPortal({
                 filteredOrders.map((order) => (
                   <div
                     key={order.id}
-                    onClick={() => setSelectedOrder(order)}
+                    onClick={() => setSelectedOrderId(order.id)}
                     className={`p-3.5 rounded-2xl border transition-all cursor-pointer text-left ${
-                      selectedOrder?.id === order.id
+                      selectedOrderId === order.id
                         ? 'border-brand-terracotta bg-brand-sand/20 shadow-xs'
                         : 'border-brand-sand bg-white hover:bg-brand-cream/40'
                     }`}
@@ -700,6 +920,151 @@ export default function StaffPortal({
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* CONTENU ONGLET 3: PARAMÈTRES DE PAIEMENT */}
+      {activeTab === 'settings' && (
+        <div className="bg-white rounded-3xl border border-brand-sand p-6 md:p-8 shadow-xs max-w-2xl mx-auto animate-fade-in" id="settings-panel">
+          <div className="flex items-center gap-3 border-b border-brand-sand pb-4 mb-6">
+            <div className="w-10 h-10 bg-brand-green/10 text-brand-green rounded-full flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-serif text-lg font-bold text-brand-slate">Paramètres de Paiement Mobile Money</h2>
+              <p className="text-brand-sage text-[11px]">
+                Modifiez ici les numéros de téléphone du gérant de la boutique affichés aux clients lors de la commande.
+              </p>
+            </div>
+          </div>
+
+          {settingsSuccess && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-2xl text-xs flex items-center gap-2 mb-6 font-semibold"
+            >
+              <Check className="w-4 h-4 text-emerald-800 bg-emerald-100 rounded-full p-0.5" />
+              <span>Les numéros de paiement ont été mis à jour avec succès dans Firestore !</span>
+            </motion.div>
+          )}
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await onUpdatePaymentSettings({
+                  airtelMoney: airtelVal,
+                  orangeMoney: orangeVal,
+                  mpesa: mpesaVal,
+                  wave: waveVal,
+                  mtnPay: mtnVal,
+                });
+                setSettingsSuccess(true);
+                setTimeout(() => setSettingsSuccess(false), 4000);
+              } catch (err) {
+                alert("Erreur de mise à jour des paramètres : " + err);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Airtel */}
+              <div className="space-y-1.5 text-left">
+                <label className="font-bold uppercase tracking-wider text-[10px] text-brand-sage block">Airtel Money</label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-brand-sage text-xs font-mono">
+                    TEL
+                  </span>
+                  <input
+                    type="text"
+                    value={airtelVal}
+                    onChange={(e) => setAirtelVal(e.target.value)}
+                    placeholder="ex: 0998283123"
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-brand-sand text-xs bg-brand-cream/40 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-brand-green text-brand-slate font-mono font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Orange */}
+              <div className="space-y-1.5 text-left">
+                <label className="font-bold uppercase tracking-wider text-[10px] text-brand-sage block">Orange Money</label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-brand-sage text-xs font-mono">
+                    TEL
+                  </span>
+                  <input
+                    type="text"
+                    value={orangeVal}
+                    onChange={(e) => setOrangeVal(e.target.value)}
+                    placeholder="ex: 0820000000"
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-brand-sand text-xs bg-brand-cream/40 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-brand-green text-brand-slate font-mono font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Mpesa */}
+              <div className="space-y-1.5 text-left">
+                <label className="font-bold uppercase tracking-wider text-[10px] text-brand-sage block">M-Pesa</label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-brand-sage text-xs font-mono">
+                    TEL
+                  </span>
+                  <input
+                    type="text"
+                    value={mpesaVal}
+                    onChange={(e) => setMpesaVal(e.target.value)}
+                    placeholder="ex: 0810000000"
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-brand-sand text-xs bg-brand-cream/40 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-brand-green text-brand-slate font-mono font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Wave */}
+              <div className="space-y-1.5 text-left">
+                <label className="font-bold uppercase tracking-wider text-[10px] text-brand-sage block">Wave</label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-brand-sage text-xs font-mono">
+                    TEL
+                  </span>
+                  <input
+                    type="text"
+                    value={waveVal}
+                    onChange={(e) => setWaveVal(e.target.value)}
+                    placeholder="ex: 0700000000"
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-brand-sand text-xs bg-brand-cream/40 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-brand-green text-brand-slate font-mono font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* MTN Pay */}
+              <div className="space-y-1.5 text-left">
+                <label className="font-bold uppercase tracking-wider text-[10px] text-brand-sage block">MTN Pay</label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-brand-sage text-xs font-mono">
+                    TEL
+                  </span>
+                  <input
+                    type="text"
+                    value={mtnVal}
+                    onChange={(e) => setMtnVal(e.target.value)}
+                    placeholder="ex: 0600000000"
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-brand-sand text-xs bg-brand-cream/40 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-brand-green text-brand-slate font-mono font-semibold"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-brand-sand flex justify-end">
+              <button
+                type="submit"
+                className="px-6 py-3 bg-brand-green hover:bg-brand-slate text-white font-bold uppercase text-[10px] rounded-xl tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-xs"
+              >
+                <ShieldCheck className="w-4 h-4 text-brand-gold" />
+                <span>Enregistrer les Paramètres de Paiement</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Order, OrderStatus } from '../types';
 import { Search, Clock, Truck, Check, Eye, ShoppingBag, ArrowRight, MapPin, Store, AlertCircle, ShoppingCart } from 'lucide-react';
 import { motion } from 'motion/react';
+import { QRCodeSVG } from 'qrcode.react';
 
 interface ClientPortalProps {
   orders: Order[];
@@ -24,19 +25,22 @@ export default function ClientPortal({
 }: ClientPortalProps) {
   const [searchId, setSearchId] = useState('');
   const [searchError, setSearchError] = useState('');
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>('');
+
+  const selectedOrder = orders.find((o) => o.id === selectedOrderId) || userOrders.find((o) => o.id === selectedOrderId) || null;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchId.trim()) return;
 
-    const found = orders.find((o) => o.id.toLowerCase() === searchId.trim().toLowerCase());
+    const found = orders.find((o) => o.id.toLowerCase() === searchId.trim().toLowerCase()) ||
+                  userOrders.find((o) => o.id.toLowerCase() === searchId.trim().toLowerCase());
     if (found) {
       setSearchError('');
-      setSelectedOrder(found);
+      setSelectedOrderId(found.id);
     } else {
       setSearchError("Aucune commande trouvée avec cet identifiant. Exemple : MLG-48291-C");
-      setSelectedOrder(null);
+      setSelectedOrderId('');
     }
   };
 
@@ -143,9 +147,9 @@ export default function ClientPortal({
                     {userOrders.map((order) => (
                       <div
                         key={order.id}
-                        onClick={() => setSelectedOrder(order)}
+                        onClick={() => setSelectedOrderId(order.id)}
                         className={`p-3 rounded-2xl border transition-all cursor-pointer text-left ${
-                          selectedOrder?.id === order.id
+                          selectedOrderId === order.id
                             ? 'border-brand-green bg-brand-sand/35 shadow-xs'
                             : 'border-brand-sand bg-white hover:bg-brand-cream/50'
                         }`}
@@ -267,32 +271,55 @@ export default function ClientPortal({
                   </div>
                 )}
 
-                {/* Détails de livraison/retrait */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-brand-cream/40 border border-brand-sand/60 p-4 rounded-2xl text-xs">
-                  <div className="space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-brand-sage block">Mode de collecte</span>
-                    <div className="flex items-center gap-1.5 text-brand-slate font-semibold">
-                      {selectedOrder.deliveryMethod === 'guichet' ? (
-                        <>
-                          <Store className="w-4 h-4 text-brand-terracotta" />
-                          <span>Retrait au Guichet Express</span>
-                        </>
-                      ) : (
-                        <>
-                          <Truck className="w-4 h-4 text-brand-terracotta" />
-                          <span>Livraison à Domicile</span>
-                        </>
-                      )}
+                {/* Détails de livraison/retrait & Code QR de retrait */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                  {/* Détails (8 colonnes sur large) */}
+                  <div className="md:col-span-8 bg-brand-cream/40 border border-brand-sand/60 p-4 rounded-2xl text-xs flex flex-col justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className="text-[9px] uppercase font-bold text-brand-sage block">Mode de collecte</span>
+                      <div className="flex items-center gap-1.5 text-brand-slate font-semibold">
+                        {selectedOrder.deliveryMethod === 'guichet' ? (
+                          <>
+                            <Store className="w-4 h-4 text-brand-terracotta" />
+                            <span>Retrait au Guichet Express</span>
+                          </>
+                        ) : (
+                          <>
+                            <Truck className="w-4 h-4 text-brand-terracotta" />
+                            <span>Livraison à Domicile</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="text-[9px] uppercase font-bold text-brand-sage block">Adresse / Point de retrait</span>
+                      <p className="text-brand-slate leading-normal">
+                        {selectedOrder.deliveryMethod === 'guichet'
+                          ? "Atelier Maison La Grâce — Boulevard du 30 Juin, Kinshasa"
+                          : selectedOrder.deliveryAddress || "Adresse non fournie"}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-brand-sage block">Adresse / Point de retrait</span>
-                    <p className="text-brand-slate leading-normal">
-                      {selectedOrder.deliveryMethod === 'guichet'
-                        ? "Atelier Maison La Grâce — Boulevard du 30 Juin, Kinshasa"
-                        : selectedOrder.deliveryAddress || "Adresse non fournie"}
-                    </p>
+                  {/* Code QR (4 colonnes sur large, centré) */}
+                  <div className="md:col-span-4 bg-white border border-brand-sand/70 rounded-2xl p-3 flex flex-col items-center justify-center text-center shadow-xs">
+                    <span className="text-[8px] uppercase font-extrabold tracking-wider text-brand-terracotta bg-brand-terracotta/10 px-2 py-0.5 rounded-full mb-2">
+                      Code QR de Retrait
+                    </span>
+                    <div className="p-1.5 bg-white border border-brand-sand/55 rounded-xl shadow-inner mb-1.5 flex items-center justify-center">
+                      <QRCodeSVG
+                        value={selectedOrder.id}
+                        size={84}
+                        bgColor={"#ffffff"}
+                        fgColor={"#1c1917"}
+                        level={"H"}
+                        includeMargin={true}
+                      />
+                    </div>
+                    <span className="font-mono text-[9px] font-bold text-brand-slate block select-all">
+                      {selectedOrder.id}
+                    </span>
                   </div>
                 </div>
 
