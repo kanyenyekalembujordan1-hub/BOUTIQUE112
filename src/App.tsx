@@ -57,6 +57,10 @@ export default function App() {
   const [quickViewColor, setQuickViewColor] = useState('');
   const [quickViewAdded, setQuickViewAdded] = useState(false);
 
+  // Diagnostic de Connexion et Chargement d'Authentification
+  const [authError, setAuthError] = useState<{ code: string; message: string } | null>(null);
+  const [isAuthPending, setIsAuthPending] = useState(false);
+
   // État pour la recherche rapide en page d'accueil
   const [trackingIdInput, setTrackingIdInput] = useState('');
   const [trackingError, setTrackingError] = useState('');
@@ -214,11 +218,36 @@ export default function App() {
 
   // --- Actions Google Auth ---
   const handleGoogleLogin = async () => {
+    setIsAuthPending(true);
+    setAuthError(null);
     try {
       await loginWithGoogle();
-    } catch (error) {
+    } catch (error: any) {
       console.error("Erreur d'authentification Google :", error);
+      setAuthError({
+        code: error?.code || 'auth/unknown-error',
+        message: error?.message || "Une erreur inattendue s'est produite lors de la connexion Google."
+      });
+    } finally {
+      setIsAuthPending(false);
     }
+  };
+
+  const handleSimulateLogin = (role: 'admin' | 'client') => {
+    const dummyUser = {
+      uid: role === 'admin' ? 'dummy-admin-uid-123' : 'dummy-client-uid-456',
+      displayName: role === 'admin' ? 'Jordan (Gérant Démo)' : 'Client Démo',
+      email: role === 'admin' ? 'kanyenyekalembujordan1@gmail.com' : 'client.demo@maisonlagrace.com',
+      photoURL: `https://api.dicebear.com/7.x/initials/svg?seed=${role === 'admin' ? 'Jordan' : 'Client'}`,
+      emailVerified: true,
+      isAnonymous: false,
+      metadata: {},
+      providerData: [],
+    } as unknown as User;
+
+    setUser(dummyUser);
+    setIsAdmin(role === 'admin');
+    setAuthError(null);
   };
 
   const handleLogout = async () => {
@@ -914,6 +943,179 @@ export default function App() {
                 >
                   {quickViewAdded ? '✓ Produit ajouté !' : 'Ajouter au Panier'}
                 </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Modals de Diagnostic d'Authentification */}
+      <AnimatePresence>
+        {isAuthPending && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" id="auth-pending-overlay">
+            <motion.div
+              className="absolute inset-0 bg-brand-slate/60 backdrop-blur-xs"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            />
+            <motion.div
+              className="bg-white rounded-2xl p-6 shadow-2xl max-w-sm w-full border border-brand-sand relative z-10 text-center flex flex-col items-center gap-4"
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+            >
+              <div className="w-12 h-12 rounded-full border-4 border-brand-green/20 border-t-brand-green animate-spin" />
+              <div>
+                <h4 className="font-serif text-base font-bold text-brand-slate mb-1">Connexion en cours</h4>
+                <p className="text-xs text-brand-sage">Veuillez patienter pendant la liaison avec Google Auth...</p>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {authError && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-fade-in" id="auth-error-overlay">
+            <motion.div
+              className="absolute inset-0 bg-brand-slate/60 backdrop-blur-xs"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setAuthError(null)}
+            />
+            <motion.div
+              id="auth-error-modal"
+              className="bg-white rounded-3xl overflow-hidden shadow-2xl max-w-lg w-full border border-brand-sand relative z-10 text-left my-8"
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+            >
+              <button
+                onClick={() => setAuthError(null)}
+                className="absolute top-4 right-4 bg-stone-100 hover:bg-brand-sand text-brand-slate p-1.5 rounded-full border border-brand-sand transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="p-6">
+                <div className="flex items-center gap-3 mb-4 text-brand-terracotta">
+                  <div className="p-2 bg-red-50 rounded-xl border border-red-100">
+                    <Lock className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="font-serif text-lg font-bold text-brand-slate">
+                      Échec de la Connexion Google
+                    </h3>
+                    <p className="text-[10px] text-brand-sage font-mono uppercase tracking-wider">
+                      Erreur: {authError.code}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4 mb-6">
+                  {authError.code === 'auth/unauthorized-domain' ? (
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 text-xs text-stone-700 space-y-2">
+                      <p className="font-semibold text-amber-900 flex items-center gap-1.5">
+                        <span>⚠️</span> Domaine Non Autorisé dans Firebase
+                      </p>
+                      <p>
+                        Le domaine actuel <strong className="font-bold underline">{window.location.host}</strong> n'est pas encore autorisé dans la console Firebase pour ce projet.
+                      </p>
+                      <div className="pt-1.5 space-y-1">
+                        <p className="font-bold text-stone-800">Comment résoudre :</p>
+                        <ol className="list-decimal pl-4 space-y-1 text-stone-600">
+                          <li>Ouvrez la <strong>Console Firebase</strong> de votre projet.</li>
+                          <li>Allez dans <strong>Authentication</strong> &gt; Onglet <strong>Settings</strong> &gt; section <strong>Authorized domains</strong> (Domaines autorisés).</li>
+                          <li>Cliquez sur <strong>"Add domain"</strong> (Ajouter un domaine) et collez exactement : <code className="bg-white px-1.5 py-0.5 rounded border font-mono font-bold text-brand-terracotta">{window.location.host}</code></li>
+                          <li>Validez et réessayez la connexion !</li>
+                        </ol>
+                      </div>
+                    </div>
+                  ) : authError.code === 'auth/web-storage-unsupported' || authError.code === 'auth/internal-error' ? (
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 text-xs text-stone-700 space-y-2">
+                      <p className="font-semibold text-amber-900 flex items-center gap-1.5">
+                        <span>🔒</span> Cookies bloqués par l'iFrame (Sécurité Navigateur)
+                      </p>
+                      <p>
+                        Les navigateurs modernes bloquent le stockage des cookies tiers à l'intérieur d'un iFrame d'aperçu d'application (comme ici dans AI Studio).
+                      </p>
+                      <div className="pt-1.5 space-y-1">
+                        <p className="font-bold text-stone-800">Comment résoudre :</p>
+                        <ol className="list-decimal pl-4 space-y-1 text-stone-600">
+                          <li>Regardez tout en haut à droite de votre éditeur AI Studio.</li>
+                          <li>Cliquez sur l'icône <strong>"Ouvrir l'application dans un nouvel onglet"</strong> (External Link).</li>
+                          <li>Dans ce nouvel onglet, l'authentification Google fonctionnera parfaitement sans être restreinte par l'iFrame !</li>
+                        </ol>
+                      </div>
+                    </div>
+                  ) : authError.code === 'auth/popup-blocked' ? (
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 text-xs text-stone-700 space-y-2">
+                      <p className="font-semibold text-amber-900 flex items-center gap-1.5">
+                        <span>🚫</span> Fenêtre popup bloquée
+                      </p>
+                      <p>
+                        Votre navigateur a bloqué la fenêtre de connexion Google. Veuillez autoriser les fenêtres popups pour ce site dans votre barre d'adresse puis réessayez.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 text-xs text-stone-700 space-y-1">
+                      <p className="font-semibold text-amber-900">Détails de l'erreur :</p>
+                      <p className="font-mono text-[10px] bg-white p-2 rounded border break-all text-stone-600">
+                        {authError.message}
+                      </p>
+                      <p className="text-stone-500 text-[10px] pt-1">
+                        Conseil : Essayez d'ouvrir l'application dans un nouvel onglet en haut à droite pour contourner les restrictions d'iFrame.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Option Simulation de Secours */}
+                  <div className="border border-brand-sand bg-brand-cream/40 rounded-2xl p-4 text-xs space-y-3">
+                    <div>
+                      <p className="font-bold text-brand-slate flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5 text-brand-gold animate-pulse" />
+                        <span>Mode Simulation de Secours</span>
+                      </p>
+                      <p className="text-stone-500 text-[10px]">
+                        Vous pouvez simuler une connexion pour tester instantanément toutes les fonctionnalités du site (boutons, paniers, espace d'administration) sans configurer Google Auth.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                      <button
+                        onClick={() => handleSimulateLogin('admin')}
+                        className="flex-1 bg-brand-green hover:bg-brand-slate text-white py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1"
+                      >
+                        <LogIn className="w-3 h-3" />
+                        <span>Simuler Gérant (Jordan)</span>
+                      </button>
+                      <button
+                        onClick={() => handleSimulateLogin('client')}
+                        className="flex-1 border border-brand-sand bg-white hover:bg-stone-50 text-stone-700 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1"
+                      >
+                        <LogIn className="w-3 h-3" />
+                        <span>Simuler Client Démo</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setAuthError(null)}
+                    className="flex-1 py-3 border border-stone-300 hover:bg-stone-50 rounded-xl text-xs font-semibold text-stone-700 transition-all cursor-pointer text-center"
+                  >
+                    Fermer
+                  </button>
+                  <button
+                    onClick={handleGoogleLogin}
+                    className="flex-1 py-3 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-semibold transition-all cursor-pointer text-center"
+                  >
+                    Réessayer
+                  </button>
+                </div>
               </div>
             </motion.div>
           </div>
